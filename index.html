@@ -149,6 +149,12 @@
 <div id="tray" class="ov" hidden></div>
 <div id="hint" class="ui">Drag to orbit · scroll to zoom · right-drag to pan · keys 1 / 2 switch layers · H hides controls<br>Images: Art Institute of Chicago, CC0 public domain · AI text is a prewritten example (Wizard-of-Oz)</div>
 
+<div id="err" style="display:none;position:fixed;left:16px;bottom:64px;z-index:9;max-width:min(560px,90vw);padding:10px 12px;border-radius:10px;background:#fff3f0;border:1px solid #e3b4a8;color:#7a2e1d;font:12px/1.45 system-ui,sans-serif;white-space:pre-wrap"></div>
+<script>
+window.__showErr = function(msg){ var e=document.getElementById('err'); if(!e||e.dataset.shown) return; e.dataset.shown='1'; e.style.display='block'; e.textContent='3D view error: '+msg+'\n'+navigator.userAgent; };
+window.addEventListener('error', function(ev){ window.__showErr((ev.message||'')+(ev.filename?' @'+ev.filename.split('/').pop()+':'+ev.lineno:'')); });
+window.addEventListener('unhandledrejection', function(ev){ window.__showErr('promise: '+(ev.reason&&ev.reason.message||ev.reason)); });
+</script>
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -236,7 +242,7 @@ const H = CONFIG.wallHeight;
 
 /* ---------- renderer / scene / camera ---------- */
 const host = document.getElementById('scene');
-const renderer = new THREE.WebGLRenderer({ antialias:true, preserveDrawingBuffer:true });
+const renderer = new THREE.WebGLRenderer({ antialias:true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -803,6 +809,14 @@ function setTransparency(m){
 }
 const clock = new THREE.Clock();
 function frame(){
+  try { frameBody(); } catch (e){ console.error(e); window.__showErr && window.__showErr((e && e.message) || String(e)); }
+  requestAnimationFrame(frame);
+}
+let lastW = 0, lastH = 0;
+function frameBody(){
+  if (window.innerWidth !== lastW || window.innerHeight !== lastH || !isFinite(camera.aspect)){
+    lastW = window.innerWidth; lastH = window.innerHeight; onResize();
+  }
   const dt = Math.min(clock.getDelta(), 0.1);
   const ease = 1 - Math.exp(-dt * 9);
   if (tween){
@@ -852,12 +866,15 @@ function frame(){
     if (f.kind === 'wall') setTransparency(f.mat);
   }
   renderer.render(scene, planMode ? ortho : camera);
-  requestAnimationFrame(frame);
 }
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight); fitOrtho();
-});
+function onResize(){
+  const w = window.innerWidth || document.documentElement.clientWidth || 1280;
+  const h = window.innerHeight || document.documentElement.clientHeight || 800;
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+  renderer.setSize(w, h); fitOrtho();
+}
+window.addEventListener('resize', onResize);
+onResize();
 
 // test hooks (used for automated screenshots)
 window.__latent = { setLayer, goView, setOthers: setOthersMode, setAssist, setCard,
